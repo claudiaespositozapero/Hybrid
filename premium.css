@@ -48,3 +48,7 @@ details.why{margin:6px 0;font-size:12px;color:#c3cdc6}details.why summary{color:
 .lbl{display:block;font-size:13px;margin:4px 0 6px}#wodMus{margin-bottom:12px}
 .wod .line span{display:flex;gap:6px}.x-swim[hidden],.x-monte[hidden]{display:none}
 .rt-pick[hidden],.title-lbl[hidden]{display:none}
+.review-cta{border-color:#b9df9c55}.review-cta h3{margin:2px 0 0}
+.sport-pills{display:flex;flex-wrap:wrap;gap:6px}.sport-pills span{font-size:12px;padding:5px 10px;border-radius:999px;background:color-mix(in srgb,var(--sport) 18%,transparent);color:var(--sport);font-weight:650}
+.hl{list-style:none;padding:0;margin:6px 0}.hl li{padding:9px 12px;border-radius:10px;margin:6px 0;font-size:14px;background:#ffffff08;border-left:3px solid var(--muted)}.hl li.good{border-color:var(--lime)}.hl li.ok{border-color:#7cc6e8}.hl li.warn{border-color:#edc66e}
+.rp-grid strong{font-variant-numeric:tabular-nums}.page-intro.line{align-items:end}
