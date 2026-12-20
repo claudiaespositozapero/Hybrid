@@ -120,6 +120,7 @@ async function renderPlan(v){
   wp=check(await own('weekly_plans').eq('week_start',ws))[0],
   rcfg={...RUN_DEFAULTS,...(settings.run||{})},
   weekRec=check(await own('recovery').gte('record_date',ws).lte('record_date',we)),
+  edgeRows=await sessions(addDays(ws,-7),addDays(we,1)).then(rs=>rs.filter(r=>r.session_date<ws||r.session_date>we)),
   runHist=rcfg.usePlan?await sessions(addDays(ws,-140),we).then(rs=>rs.filter(r=>r.sport==='Running')):[],
   rec7=check(await own('recovery').gte('record_date',addDays(ws,-7)).lte('record_date',addDays(ws,-1))),
   rp=rcfg.usePlan?adaptedWeek(ws,rcfg,runHist,rec7,settings.fatigueLimit):null;
@@ -182,7 +183,7 @@ async function renderPlan(v){
  const replaceable=r=>r.source==='planner'&&r.status==='pending'&&r.session_date>=startDate;
  if($('#propose'))$('#propose').onclick=()=>run(async()=>{
   const kept=rows.filter(r=>!replaceable(r));
-  const res=planWeek({dates,startIdx,availability:avail,wods,routines,kept,settings,fatigue:recent,runPlan:rp,options:wopts,steps:weekRec.filter(r=>r.steps).map(r=>({date:r.record_date,steps:r.steps}))});
+  const res=planWeek({dates,startIdx,availability:avail,wods,routines,kept,settings,fatigue:recent,runPlan:rp,options:wopts,steps:weekRec.filter(r=>r.steps).map(r=>({date:r.record_date,steps:r.steps})),edge:{prev:edgeRows.filter(r=>r.session_date<ws),next:edgeRows.filter(r=>r.session_date>we)}});
   proposal={week:ws,startDate,...res,replacing:rows.filter(replaceable).length};await render();$('#proposal').scrollIntoView({behavior:'smooth'})});
  if($('#apply'))$('#apply').onclick=()=>run(async()=>{
   check(await db.from('sessions').delete().eq('user_id',user.id).eq('source','planner').eq('status','pending').gte('session_date',proposal.startDate).lte('session_date',we));

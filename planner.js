@@ -116,7 +116,7 @@ export function planWeek(args) {
   }
 }
 
-function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {}, steps = [] }, excluded = new Set()) {
+function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {}, steps = [], edge = {} }, excluded = new Set()) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const notes = [];
   const routineList = (routines?.length ? routines : DEFAULT_ROUTINES).map(r => typeof r === 'string' ? { name: r, muscles: routineMuscles(r) } : r);
@@ -126,6 +126,17 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const a = availability?.[i] || { slots: [], max: 0 };
     return { i, date, slots: SLOT_KEYS.filter(k => a.slots?.includes(k)), max: Math.min(+a.max || 0, 2), items: [], locked: i < startIdx, rest: false };
   });
+
+  // Días frontera: domingo de la semana anterior y lunes de la siguiente (solo para comparar cargas)
+  const edgeDay = (i, list) => ({ i, date: null, slots: [], max: 0, locked: true, rest: false, items: (list || []).filter(k => k.status !== 'skipped').map(k => { const g = guessLoad(k); return { ...k, kept: true, leg: k.leg_load ?? g.leg, intensity: k.intensity ?? g.intensity, muscles: k.sport === 'Gimnasio' ? routineMuscles(k.title, routineList) : ['CrossFit', 'HYROX'].includes(k.sport) ? detectMuscles(`${k.title} ${k.description || ''}`, k.sport).muscles : k.sport === 'Monte' ? ['quads', 'posterior'] : [] }; }) });
+  // edge.prev: sesiones de los 7 días anteriores; edge.next: lunes siguiente
+  const dayDiff = (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5);
+  const prevDays = {};
+  for (let j = -7; j <= -1; j++) prevDays[j] = edgeDay(j, (edge.prev || []).filter(k => dayDiff(k.session_date, dates[0]) === j));
+  const nextEdge = edgeDay(7, edge.next);
+  const at = j => j < 0 ? prevDays[j] : j === 7 ? nextEdge : days[j];
+  const prevWeek = Object.values(prevDays).flatMap(d => d.items);
+  const prevHard = prevWeek.filter(x => x.intensity >= 3).length, prevLeg = prevWeek.reduce((n, x) => n + (+x.leg || 0), 0);
 
   // 1. Sesiones que se conservan
   let gymDone = 0, runDone = 0, runKmDone = 0;
@@ -153,6 +164,9 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   }
   if (legTired) notes.push(`Fatiga de piernas ${fatigue.leg_fatigue}/10: cambio las series por rodaje suave y evito carga de piernas el primer día.`);
 
+  if (startIdx === 0 && (prevHard >= 5 || prevLeg >= 16)) notes.push(`La semana pasada fue muy cargada (${prevHard} sesiones intensas, carga de piernas ${prevLeg}): el principio de esta semana empieza más suave.`);
+  const heavyCarry = startIdx === 0 && (prevHard >= 5 || prevLeg >= 16);
+
   // utilidades
   const legOf = d => d ? d.items.reduce((n, x) => n + (+x.leg || 0), 0) : 0;
   const used = d => new Set(d.items.map(x => x.slot).filter(Boolean));
@@ -169,7 +183,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     if (c.intensity >= 3 && d.items.some(x => x.intensity >= 3)) return 'ya hay otra sesión intensa ese día';
     if (legOf(d) + c.leg > s.maxLegPerDay) return 'superaría la carga de piernas máxima del día';
     if (legTired && d.i === startIdx && c.leg >= 2) return 'fatiga de piernas alta hoy';
-    if (!fixed && c.leg >= 3 && (legOf(days[d.i - 1]) >= 3 || legOf(days[d.i + 1]) >= 3)) return 'dos días seguidos con carga alta de piernas';
+    if (!fixed && c.leg >= 3 && (legOf(at(d.i - 1)) >= 3 || legOf(at(d.i + 1)) >= 3)) return 'dos días seguidos con carga alta de piernas';
     return null;
   }
 
@@ -180,24 +194,30 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     if (realItems.length === 0) { sc += 2; why.push('día sin otras sesiones'); }
     else { why.push(`doble sesión compatible con ${realItems.map(x => x.title).join(', ')}`); }
     if (c.intensity >= 3 && d.items.some(x => x.recovery)) sc -= 4;
-    if (c.recovery) { const prevLeg = legOf(days[d.i - 1]); if (prevLeg >= 3) { sc += 3; why.push('recuperación activa tras un día de mucha carga'); } if (d.items.some(x => x.intensity >= 3)) sc -= 3; }
+    if (c.recovery) { const prevLeg = legOf(at(d.i - 1)); if (prevLeg >= 3) { sc += 3; why.push('recuperación activa tras un día de mucha carga'); } if (d.items.some(x => x.intensity >= 3)) sc -= 3; }
     if (c.kind === 'monte' && d.i >= 5) { sc += 3; why.push('fin de semana para el monte'); }
-    const nb = legOf(days[d.i - 1]) + legOf(days[d.i + 1]);
+    const nb = legOf(at(d.i - 1)) + legOf(at(d.i + 1));
     sc -= nb * c.leg * 0.5;
     if (c.leg >= 2 && nb <= 1) why.push('lejos de días con carga de piernas');
-    const near = [d.i - 1, d.i, d.i + 1].reduce((n, j) => n + (days[j]?.items.filter(x => x.sport === c.sport).length || 0), 0);
+    const near = [d.i - 1, d.i, d.i + 1].reduce((n, j) => n + (at(j)?.items.filter(x => x.sport === c.sport).length || 0), 0);
     sc -= near * 1.5;
     if (c.kind === 'long') { if (d.i >= 5) { sc += 4; why.push('fin de semana para la tirada larga'); } }
-    if (c.kind === 'series' && legOf(days[d.i - 1]) >= 3) sc -= 3;
-    if (c.kind === 'series' && [d.i - 1, d.i + 1].some(j => days[j]?.items.some(x => x.kind === 'long'))) sc -= 4;
-    if (c.kind === 'series' && legOf(days[d.i - 1]) < 2) why.push('llegas sin carga de piernas del día anterior');
+    if (c.kind === 'series' && legOf(at(d.i - 1)) >= 3) sc -= 3;
+    if (c.kind === 'series' && [d.i - 1, d.i + 1].some(j => at(j)?.items.some(x => x.kind === 'long'))) sc -= 4;
+    if (c.kind === 'series' && legOf(at(d.i - 1)) < 2) why.push('llegas sin carga de piernas del día anterior');
     if (c.sport === 'Gimnasio' && !c.lower && d.items.some(x => x.leg >= 2)) why.push('tren superior: no suma carga de piernas');
+    // regla de 48 h y tres días intensos seguidos
+    if (c.leg >= 3 && legOf(at(d.i - 2)) >= 3) { sc -= 4; }
+    if (c.leg >= 3 && legOf(at(d.i - 2)) < 3 && legOf(at(d.i - 1)) < 3 && [d.i - 2, d.i - 3].some(j => j < 0 && legOf(at(j)) >= 3)) why.push('ya han pasado 48 h desde la última pierna fuerte');
+    const hardAt = j => (at(j)?.items || []).some(x => x.intensity >= 3);
+    if (c.intensity >= 3 && ((hardAt(d.i - 1) && hardAt(d.i - 2)) || (hardAt(d.i - 1) && hardAt(d.i + 1)) || (hardAt(d.i + 1) && hardAt(d.i + 2)))) sc -= 4;
+    if (heavyCarry && d.i <= 1 && (c.intensity >= 3 || c.leg >= 3)) sc -= d.i === 0 ? 8 : 4;
     // solapamiento de grupos musculares (mismo día o días contiguos)
     if (c.muscles?.length) {
-      const clash = [], near2 = [d.i - 1, d.i, d.i + 1].flatMap(j => (days[j]?.items || []).map(x => ({ x, j })));
+      const clash = [], near2 = [d.i - 1, d.i, d.i + 1].flatMap(j => (at(j)?.items || []).map(x => ({ x, j })));
       for (const { x, j } of near2) for (const m of c.muscles) if (x.muscles?.includes(m)) {
         sc -= UPPER.includes(m) ? 8 : 2;
-        if (UPPER.includes(m)) clash.push(`${MUSCLE_SHORT[m].toLowerCase()} con «${x.title}» (${j === d.i ? 'mismo día' : DAY_NAMES[j]})`);
+        if (UPPER.includes(m)) clash.push(`${MUSCLE_SHORT[m].toLowerCase()} con «${x.title}» (${j === d.i ? 'mismo día' : j === -1 ? 'domingo anterior' : j === 7 ? 'lunes siguiente' : DAY_NAMES[j]})`);
       }
       if (clash.length) why.push(`⚠ coincide en ${[...new Set(clash)].join(', ')}: no había un hueco mejor`);
       else {
@@ -239,7 +259,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const slot = slotOf(w.time) || d?.slots[0] || 'tarde';
     const err = !d ? 'día no válido' : feasible(d, c, slot, true);
     if (err) { notes.push(`No incluyo «${c.title}» (${DAY_NAMES[w.day]}): ${err}.`); return false; }
-    const nb = Math.max(legOf(days[w.day - 1]), legOf(days[w.day + 1]));
+    const nb = Math.max(legOf(at(w.day - 1)), legOf(at(w.day + 1)));
     put(d, c, slot, `WOD con interés ${INTEREST[w.interest].toLowerCase()}; tiene día y hora fijos.${c.leg >= 3 && nb >= 3 ? ' Ojo: queda junto a otro día con mucha carga de piernas.' : ''}`);
     return true;
   }
@@ -269,12 +289,12 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     if (!cands.length) { notes.push('No queda ningún día libre para descansar: revisa la disponibilidad o los WOD.'); break; }
     const rs = d => {
       const wodHere = activeWods.some(w => w.day === d.i);
-      return (wodHere ? 10 : 0) + free(d) * 0.5 - legOf(days[d.i - 1]) * 1.2 - (d.i === 6 ? 0.3 : 0);
+      return (wodHere ? 10 : 0) + free(d) * 0.5 - legOf(at(d.i - 1)) * 1.2 - (d.i === 6 ? 0.3 : 0) - (heavyCarry && d.i === 0 ? 1.5 : 0);
     };
     const r = cands.sort((a, b) => rs(a) - rs(b))[0];
     r.rest = true;
-    const prev = days[r.i - 1];
-    notes.push(`Descanso el ${DAY_NAMES[r.i]}${prev && legOf(prev) >= 3 ? `, después de la carga de piernas del ${DAY_NAMES[prev.i]}` : r.max < 2 || r.slots.length < 2 ? ', el día con menos disponibilidad' : ''}.`);
+    const prev = at(r.i - 1);
+    notes.push(`Descanso el ${DAY_NAMES[r.i]}${prev && legOf(prev) >= 3 ? `, después de la carga de piernas del ${prev.i === -1 ? 'domingo anterior' : DAY_NAMES[prev.i]}` : heavyCarry && r.i === 0 ? ', para empezar la semana recuperando' : r.max < 2 || r.slots.length < 2 ? ', el día con menos disponibilidad' : ''}.`);
   }
 
   // 5. Colas de gimnasio y running
