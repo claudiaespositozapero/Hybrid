@@ -119,3 +119,4 @@ details.step{background:linear-gradient(145deg,var(--surface),#18201c);border:1p
 .plan-scroll{overflow-x:auto;margin:6px -4px 0;padding-bottom:4px}.plan-chart .grid{stroke:#ffffff10}.plan-chart .tick{fill:var(--muted);font-size:9px}.plan-chart .pmark{font-size:9px;fill:#fff}.plan-chart .pw{cursor:pointer}.plan-chart .pw.sel rect:nth-child(2){stroke:#fff;stroke-width:1.5}
 .mc-detail p{margin:6px 0}
 .runplan p.muted{white-space:pre-wrap}.legend{flex-wrap:wrap;row-gap:4px}
+.name-form{display:flex;gap:6px;margin:4px 0 8px}.name-form input{margin:0}.name-form button{flex:none}
