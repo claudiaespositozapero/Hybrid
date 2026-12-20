@@ -47,3 +47,4 @@ details.why{margin:6px 0;font-size:12px;color:#c3cdc6}details.why summary{color:
 .routine input[name^=n]{margin:0;font-weight:700}.routine .chips{margin:10px 0 6px}.routine .line{gap:8px}.routine .danger{font-size:12px;padding:7px 10px;flex:none}
 .lbl{display:block;font-size:13px;margin:4px 0 6px}#wodMus{margin-bottom:12px}
 .wod .line span{display:flex;gap:6px}.x-swim[hidden],.x-monte[hidden]{display:none}
+.rt-pick[hidden],.title-lbl[hidden]{display:none}
