@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   maxLegPerDay: 4,                  // carga de piernas máxima en un día (escala 0–3 por sesión)
   restDaysMin: 1,                   // días de descanso mínimos (el día lo elige el motor)
   gymSlot: 'manana', runSlot: 'tarde',
+  slotTimes: { manana: '07:30', mediodia: '14:00', tarde: '19:00' },
   fatigueLimit: 7,                  // a partir de este valor (1–10) el motor baja la carga
 };
 
@@ -26,6 +27,16 @@ export const defaultAvailability = () =>
 export const MUSCLES = { quads: 'Cuádriceps', posterior: 'Glúteo e isquios', pull: 'Tirón (espalda, bíceps)', push: 'Empuje (pecho, hombro, tríceps)', core: 'Core' };
 export const MUSCLE_SHORT = { quads: 'Cuádriceps', posterior: 'Glúteo/isquios', pull: 'Tirón', push: 'Empuje', core: 'Core' };
 const LOWER = ['quads', 'posterior'], UPPER = ['pull', 'push', 'core'];
+export const ZONES = {
+  rodilla:  { label: 'Rodilla', run: true, muscles: ['quads'], swap: 'Natación' },
+  tobillo:  { label: 'Tobillo / pie', run: true, muscles: [], swap: 'Natación' },
+  aquiles:  { label: 'Aquiles / gemelo', run: true, muscles: [], swap: 'Bici' },
+  cadera:   { label: 'Cadera / isquio', run: true, muscles: ['posterior'], swap: 'Natación' },
+  espalda:  { label: 'Espalda baja', run: false, muscles: ['posterior'], swap: null },
+  hombro:   { label: 'Hombro', run: false, muscles: ['push', 'pull'], swap: null },
+  codo:     { label: 'Codo / muñeca', run: false, muscles: ['push', 'pull'], swap: null },
+};
+export const SEVERITY = { 1: 'Leve', 2: 'Moderada', 3: 'Fuerte' };
 export const DEFAULT_ROUTINES = [
   { name: 'Glúteo y femoral', muscles: ['posterior'] },
   { name: 'Espalda y bíceps', muscles: ['pull'] },
@@ -117,9 +128,24 @@ export function planWeek(args) {
   }
 }
 
-function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {}, steps = [], edge = {} }, excluded = new Set()) {
+function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {}, steps = [], edge = {}, injuries = [] }, excluded = new Set()) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const notes = [];
+  // Molestias activas
+  const inj = (injuries || []).filter(i => i.active !== false && ZONES[i.zone]);
+  const runInj = inj.filter(i => ZONES[i.zone].run).sort((a, b) => b.severity - a.severity)[0] || null;
+  const runSev = runInj ? +runInj.severity : 0;
+  const musInj = m => inj.filter(i => ZONES[i.zone].muscles.includes(m)).sort((a, b) => b.severity - a.severity)[0];
+  const zl = i => ZONES[i.zone].label.toLowerCase();
+  for (const i of inj) notes.push(`Molestia ${SEVERITY[i.severity].toLowerCase()} en ${zl(i)}: ${+i.severity >= 3 ? 'quito todo lo que la carga. Si no mejora en unos días, consulta con un fisio.' : +i.severity === 2 ? 'quito o sustituyo lo que la carga.' : 'bajo la intensidad de lo que la carga.'}`);
+  const injuryCheck = c => {
+    if (c.sport === 'Running' || !inj.length) return null;
+    const hit = (c.muscles || []).map(musInj).filter(Boolean).sort((a, b) => b.severity - a.severity)[0];
+    const legHit = runInj && c.leg >= 2 && c.sport !== 'Gimnasio' ? runInj : null;
+    const worst = [hit, legHit].filter(Boolean).sort((a, b) => b.severity - a.severity)[0];
+    if (!worst) return null;
+    return +worst.severity >= 2 ? { drop: `por la molestia en ${zl(worst)}` } : { warn: `Ojo con ${zl(worst)}: baja carga o rango si molesta.` };
+  };
   const routineList = (routines?.length ? routines : DEFAULT_ROUTINES).map(r => typeof r === 'string' ? { name: r, muscles: routineMuscles(r) } : r);
   // días con gimnasio esta semana (null = todos); compatibilidad con la opción antigua noGym
   const gymDays = options.noGym ? [] : Array.isArray(options.gymDays) && options.gymDays.length < 7 ? options.gymDays.map(Number) : null;
@@ -232,11 +258,14 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
 
   const placed = [];
   function put(d, c, slot, why) {
-    const item = { ...c, slot, date: d.date, day: d.i, session_time: c.time || SLOTS[slot].time, rationale: why };
+    const item = { ...c, slot, date: d.date, day: d.i, session_time: c.time || s.slotTimes?.[slot] || SLOTS[slot].time, rationale: why };
     d.items.push(item); placed.push(item); return item;
   }
 
   function place(c) {
+    const ic = injuryCheck(c);
+    if (ic?.drop) { notes.push(`Quito «${c.title}» ${ic.drop}.`); return 'injury'; }
+    if (ic?.warn) c = { ...c, reason: `${c.reason}. ${ic.warn}` };
     let best = null;
     for (const d of days) for (const slot of d.slots) {
       if (c.fixedDay != null && d.i !== c.fixedDay) continue;
@@ -257,6 +286,8 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const d = days[w.day];
     const det = detectMuscles(`${w.title || ''} ${w.description || ''}`, w.sport);
     const c = { sport: w.sport, title: w.title || w.sport, description: w.description || '', intensity: +w.intensity || 3, leg: +(w.leg ?? det.leg), muscles: w.muscles ?? det.muscles, time: w.time || null, wod: w.id };
+    const icw = injuryCheck(c);
+    if (icw?.drop) { notes.push(`No incluyo «${c.title}» (${DAY_NAMES[w.day]}) ${icw.drop}.`); return false; }
     const slot = slotOf(w.time) || d?.slots[0] || 'tarde';
     const err = !d ? 'día no válido' : feasible(d, c, slot, true);
     if (err) { notes.push(`No incluyo «${c.title}» (${DAY_NAMES[w.day]}): ${err}.`); return false; }
@@ -277,7 +308,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const c = { sport: x.type, kind: x.type === 'Monte' ? 'monte' : 'extra', title: tp.title, description: tp.description, planned_km: tp.km ?? null, leg: ld.leg, intensity: ld.intensity, muscles: ld.muscles, recovery: ld.intensity === 1 && ld.leg <= 1, slotPref: x.slot || (x.type === 'Monte' ? 'manana' : s.runSlot), time: x.time || null, extra: x.id };
     if (x.day != null && x.day !== '') {
       const d = days[+x.day], slot = slotOf(x.time) || (d.slots.includes(c.slotPref) ? c.slotPref : d.slots[0]) || 'manana';
-      const err = feasible(d, c, slot, true);
+      const icx = injuryCheck(c), err = icx?.drop ? icx.drop : feasible(d, c, slot, true);
       if (err) notes.push(`No incluyo «${c.title}» (${DAY_NAMES[d.i]}): ${err}.`);
       else put(d, c, slot, `Extra que has elegido para el ${DAY_NAMES[d.i]}.`);
     } else autoExtras.push(c);
@@ -334,6 +365,18 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     return fromPlan(plKey, kk === 'long' ? { sport: 'Running', kind: 'long', title: 'Tirada larga', leg: 2, intensity: 2, slotPref: s.runSlot, description: 'Ritmo cómodo y constante, conversacional.' }
       : kk === 'series' ? { sport: 'Running', kind: 'series', title: 'Series', leg: 2, intensity: 3, slotPref: s.runSlot, description: 'Calentamiento 15 min + bloque de calidad a ritmo 10K + vuelta a la calma.' }
       : { sport: 'Running', kind: 'easy', title: 'Rodaje suave', leg: 1, intensity: 1, slotPref: s.runSlot, description: 'Zona 2, ritmo fácil.' });
+  }).map(c => {
+    if (!runSev) return c;
+    const why = `por la molestia en ${zl(runInj)}`, swap = ZONES[runInj.zone].swap || 'Natación';
+    const cross = (min, focus) => { const t = swap === 'Natación' ? extraTemplate({ type: 'Natación', minutes: min, focus, seed: min }) : extraTemplate({ type: 'Bici', minutes: min, intensity: 1 }); return { sport: swap, kind: 'extra', title: `${t.title} (en lugar de «${c.title}»)`, description: `${t.description}\nSustituye a la carrera ${why}.`, planned_km: t.km ?? null, leg: 0, intensity: 1, muscles: [], slotPref: c.slotPref }; };
+    if (runSev >= 3) return cross(c.kind === 'long' ? 50 : 35, c.kind === 'long' ? 'aerobico' : 'recuperacion');
+    if (runSev === 2) {
+      if (c.kind === 'easy') return { ...c, planKm: Math.min(c.planKm ?? 5, 5), description: `Muy suave y en llano. Para si la molestia pasa de 3/10. (Reducido ${why}.)` };
+      return cross(c.kind === 'long' ? 50 : 35, 'aerobico');
+    }
+    if (c.kind === 'series') return { ...c, kind: 'easy', title: 'Rodaje suave', leg: 1, intensity: 1, planKm: runPlan?.easy?.km ?? c.planKm, description: `Zona 2, en llano. Sin calidad esta semana ${why}.` };
+    if (c.kind === 'long') return { ...c, planKm: c.planKm ? Math.round(c.planKm * 0.8 * 2) / 2 : c.planKm, description: `${c.description} Distancia reducida un 20 % ${why}.` };
+    return c;
   });
 
   // WOD de interés medio antes que los mínimos (tienen día y hora fijos; el resto se puede mover)
@@ -360,10 +403,10 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const fixedKm = runs.reduce((n, r) => n + (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : 0), 0);
     const easy = runs.filter(r => r.kind === 'easy');
     const easyKm = easy.length ? Math.min(12, Math.max(5, Math.round((s.runKmTarget - runKmDone - fixedKm) / easy.length))) : 0;
-    for (const r of runs) r.planned_km = r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : easyKm;
+    for (const r of runs) r.planned_km = r.planKm ?? (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : easyKm);
   }
   const kmTotal = Math.round((runKmDone + runs.reduce((n, r) => n + r.planned_km, 0)) * 10) / 10;
-  if (runs.length && Math.abs(kmTotal - kmGoal) > 3) notes.push(`Volumen de running previsto: ${kmTotal} km (objetivo de la semana ${kmGoal} km).`);
+  if (runs.length && !runSev && Math.abs(kmTotal - kmGoal) > 3) notes.push(`Volumen de running previsto: ${kmTotal} km (objetivo de la semana ${kmGoal} km).`);
   if (runPlan) notes.unshift(...runPlan.notes);
 
   placed.sort((a, b) => a.day - b.day || a.session_time.localeCompare(b.session_time));

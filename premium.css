@@ -57,3 +57,4 @@ details.why{margin:6px 0;font-size:12px;color:#c3cdc6}details.why summary{color:
 .streak{display:flex;gap:12px;align-items:center;padding:12px 16px;border-color:#edc66e44}.streak-flame{font-size:28px}.streak b{display:block;font-size:17px}.streak small{color:var(--muted)}
 .cal-export{padding:12px 16px}
 .x-hyrox[hidden]{display:none}
+.inj{padding:10px 12px;border-radius:12px;margin:8px 0;background:#ffffff08;border-left:3px solid #edc66e}.inj.sev2{border-color:#e7a38c}.inj.sev3{border-color:#ff8a7a}.inj p{margin:6px 0;font-size:13px;color:#c3cdc6}.inj-btns{justify-content:flex-start;gap:6px;margin-top:6px}.inj-btns button{font-size:12px;padding:6px 10px}
