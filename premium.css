@@ -72,3 +72,4 @@ details.step{background:linear-gradient(145deg,var(--surface),#18201c);border:1p
 .today-main .session-title{font-size:18px}.today-main .session{padding-top:16px;padding-bottom:16px}
 .goal{padding:9px 12px;border-radius:12px;margin:8px 0;background:#ffffff08;border-left:3px solid var(--lime)}.goal.past{opacity:.5}.goal small{color:var(--muted)}.goal .danger{font-size:12px;padding:5px 9px}.g-race[hidden],.g-hyrox[hidden]{display:none}
 .x-walk[hidden],.walk-est[hidden]{display:none}.walk-est{margin:0 0 10px;color:var(--lime)!important;font-size:13px}
+.w-cinta[hidden],.w-fuera[hidden]{display:none}.live{color:var(--lime)!important;font-size:13px;margin:0 0 8px;min-height:1em}.rpe-lbl input{padding:0}

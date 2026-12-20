@@ -1,4 +1,4 @@
-import { extraLoad, extraTemplate, walkLoad } from './extras.js';
+import { extraLoad, extraTemplate, walkLoad } from './extras.js?v=20261220d';
 // HYBRID / 27 — motor de planificación semanal
 // Lógica pura: no toca Supabase ni el DOM. index.html la usa para generar la propuesta.
 
@@ -158,7 +158,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   });
 
   // Días frontera: domingo de la semana anterior y lunes de la siguiente (solo para comparar cargas)
-  const edgeDay = (i, list) => ({ i, date: null, slots: [], max: 0, locked: true, rest: false, items: (list || []).filter(k => k.status !== 'skipped').map(k => { const g = guessLoad(k); return { ...k, kept: true, leg: k.leg_load ?? g.leg, intensity: k.intensity ?? g.intensity, muscles: k.sport === 'Gimnasio' ? routineMuscles(k.title, routineList) : ['CrossFit', 'HYROX'].includes(k.sport) ? detectMuscles(`${k.title} ${k.description || ''}`, k.sport).muscles : k.sport === 'Monte' ? ['quads', 'posterior'] : [] }; }) });
+  const edgeDay = (i, list) => ({ i, date: null, slots: [], max: 0, locked: true, rest: false, items: (list || []).filter(k => k.status !== 'skipped').map(k => { const g = guessLoad(k); return { ...k, kept: true, leg: k.leg_load ?? g.leg, intensity: k.intensity ?? g.intensity, muscles: k.details?.muscles ? k.details.muscles : k.sport === 'Gimnasio' ? routineMuscles(k.title, routineList) : ['CrossFit', 'HYROX'].includes(k.sport) ? detectMuscles(`${k.title} ${k.description || ''}`, k.sport).muscles : k.sport === 'Monte' ? ['quads', 'posterior'] : [] }; }) });
   // edge.prev: sesiones de los 7 días anteriores; edge.next: lunes siguiente
   const dayDiff = (a, b) => Math.round((new Date(a) - new Date(b)) / 864e5);
   const prevDays = {};
@@ -175,7 +175,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const d = days.find(x => x.date === k.session_date);
     if (!d || k.status === 'skipped') continue;
     const g = guessLoad(k);
-    const mus = k.sport === 'Gimnasio' ? routineMuscles(k.title, routineList) : ['CrossFit', 'HYROX'].includes(k.sport) ? detectMuscles(`${k.title} ${k.description || ''}`, k.sport).muscles : [];
+    const mus = k.details?.muscles ? k.details.muscles : k.sport === 'Gimnasio' ? routineMuscles(k.title, routineList) : ['CrossFit', 'HYROX'].includes(k.sport) ? detectMuscles(`${k.title} ${k.description || ''}`, k.sport).muscles : [];
     d.items.push({ ...k, kept: true, muscles: mus, leg: k.leg_load ?? g.leg, intensity: k.intensity ?? g.intensity, slot: slotOf(k.session_time) });
     if (k.sport === 'Gimnasio') { gymDone++; routinesDone.add((k.title || '').toLowerCase()); }
     if (k.sport === 'Running') { runDone++; runKmDone += +k.planned_km || 0; runKindsDone.push(runKind(k.title)); }
