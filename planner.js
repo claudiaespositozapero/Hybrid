@@ -30,7 +30,7 @@ export const LEVEL = { 0: 'Nula', 1: 'Baja', 2: 'Media', 3: 'Alta' };
 const DAY_NAMES = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
 export const isLower = n => /gl[uú]te|femoral|cu[aá]dri|pierna|inferior|lower|leg/i.test(n || '');
 export const slotOf = t => { if (!t) return null; const h = +String(t).slice(0, 2); return h < 12 ? 'manana' : h < 16 ? 'mediodia' : 'tarde'; };
-const runKind = t => /larga|long/i.test(t || '') ? 'long' : /serie|interval|tempo|calidad|fartlek/i.test(t || '') ? 'series' : 'easy';
+const runKind = t => /larga|long|behobia/i.test(t || '') ? 'long' : /serie|interval|tempo|calidad|fartlek|cuesta|ritmo|progresiv|activaci/i.test(t || '') ? 'series' : 'easy';
 
 // Estimación de carga para sesiones que no la tienen guardada (manuales o antiguas)
 export function guessLoad(s) {
@@ -64,7 +64,7 @@ export function planWeek(args) {
   }
 }
 
-function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null }, excluded = new Set()) {
+function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {} }, excluded = new Set()) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const notes = [];
   const days = dates.map((date, i) => {
@@ -140,6 +140,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   function place(c) {
     let best = null;
     for (const d of days) for (const slot of d.slots) {
+      if (c.fixedDay != null && d.i !== c.fixedDay) continue;
       if (feasible(d, c, slot)) continue;
       const r = score(d, c, slot);
       if (!best || r.sc > best.sc) best = { d, slot, ...r };
@@ -181,9 +182,14 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
 
   // 5. Colas de gimnasio y running
   const rts = (routines.length ? routines : DEFAULT_ROUTINES).filter(n => !routinesDone.has(n.toLowerCase()));
-  const gymQ = rts.map(name => ({ sport: 'Gimnasio', kind: 'gym', title: name, lower: isLower(name), leg: isLower(name) ? 3 : 0, intensity: 2, slotPref: s.gymSlot }));
+  const homeQ = [
+    { sport: 'Gimnasio', kind: 'gym', title: 'Fuerza en casa · tren inferior', description: 'Sin material: sentadilla búlgara, hip thrust a una pierna, zancadas, puente de glúteo, isométricos. 3–4 rondas.', lower: true, leg: 2, intensity: 2, slotPref: s.gymSlot },
+    { sport: 'Gimnasio', kind: 'gym', title: 'Fuerza en casa · tren superior y core', description: 'Sin material: flexiones, fondos en silla, remo con toalla o mochila, plancha y hollow. 3–4 rondas.', lower: false, leg: 0, intensity: 2, slotPref: s.gymSlot },
+  ];
+  if (options.noGym) notes.push(options.homeStrength ? 'Sin gimnasio esta semana: lo sustituyo por dos sesiones de fuerza en casa sin material.' : 'Sin gimnasio esta semana: no planifico sesiones de gimnasio.');
+  const gymQ = options.noGym ? (options.homeStrength ? homeQ : []) : rts.map(name => ({ sport: 'Gimnasio', kind: 'gym', title: name, lower: isLower(name), leg: isLower(name) ? 3 : 0, intensity: 2, slotPref: s.gymSlot }));
   // las de pierna primero dentro de los mínimos (son las más difíciles de encajar)
-  const gymMinN = Math.max(0, s.gymMin - gymDone), gymTotN = Math.max(0, gymTarget - gymDone);
+  const gymMinN = options.noGym ? gymQ.length : Math.max(0, s.gymMin - gymDone), gymTotN = options.noGym ? gymQ.length : Math.max(0, gymTarget - gymDone);
   const gymOrdered = [...gymQ.filter(g => g.lower), ...gymQ.filter(g => !g.lower)];
   const gymMinQ = gymOrdered.slice(0, gymMinN);
   const gymExtraQ = gymQ.filter(g => !gymMinQ.includes(g)).slice(0, Math.max(0, gymTotN - gymMinQ.length));
@@ -191,11 +197,13 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   const kinds = ['long', 'series', 'easy', 'easy', 'easy', 'easy'];
   for (const k of runKindsDone) { const j = kinds.indexOf(k); if (j >= 0) kinds.splice(j, 1); }
   const runN = Math.max(0, runTarget - runDone), runMinN = Math.max(0, s.runMin - runDone);
+  const fromPlan = (kk, base) => runPlan ? { ...base, title: runPlan[kk].title, description: runPlan[kk].d, planKm: runPlan[kk].km, fixedDay: runPlan[kk].fixedDay } : base;
   const runQ = kinds.slice(0, runN).map(k => {
     const kk = legTired && k === 'series' ? 'easy' : k;
-    return kk === 'long' ? { sport: 'Running', kind: 'long', title: 'Tirada larga', leg: 2, intensity: 2, slotPref: s.runSlot, description: 'Ritmo cómodo y constante, conversacional.' }
+    const plKey = kk === 'long' ? 'long' : kk === 'series' ? 'quality' : 'easy';
+    return fromPlan(plKey, kk === 'long' ? { sport: 'Running', kind: 'long', title: 'Tirada larga', leg: 2, intensity: 2, slotPref: s.runSlot, description: 'Ritmo cómodo y constante, conversacional.' }
       : kk === 'series' ? { sport: 'Running', kind: 'series', title: 'Series', leg: 2, intensity: 3, slotPref: s.runSlot, description: 'Calentamiento 15 min + bloque de calidad a ritmo 10K + vuelta a la calma.' }
-      : { sport: 'Running', kind: 'easy', title: 'Rodaje suave', leg: 1, intensity: 1, slotPref: s.runSlot, description: 'Zona 2, ritmo fácil.' };
+      : { sport: 'Running', kind: 'easy', title: 'Rodaje suave', leg: 1, intensity: 1, slotPref: s.runSlot, description: 'Zona 2, ritmo fácil.' });
   });
 
   // WOD de interés medio antes que los mínimos (tienen día y hora fijos; el resto se puede mover)
@@ -204,7 +212,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   const runMinQ = runQ.slice(0, runMinN);
   // la tirada larga primero (quiere el fin de semana), luego gimnasio, luego el resto de running
   runMinQ.filter(c => c.kind === 'long').forEach(c => { if (!place({ ...c, reason: `Mínimo de running (${s.runMin}/semana)` })) runMinLeft.push(c); });
-  for (const c of gymMinQ) if (!place({ ...c, reason: `Mínimo de gimnasio (${s.gymMin}/semana)` })) gymMinLeft.push(c);
+  for (const c of gymMinQ) if (!place({ ...c, reason: options.noGym ? 'Semana sin gimnasio: fuerza en casa' : `Mínimo de gimnasio (${s.gymMin}/semana)` })) (options.noGym ? notes.push(`Sin hueco para «${c.title}».`) : gymMinLeft.push(c));
   runMinQ.filter(c => c.kind !== 'long').forEach(c => { if (!place({ ...c, reason: `Mínimo de running (${s.runMin}/semana)` })) runMinLeft.push(c); });
   for (const c of gymExtraQ) if (!place({ ...c, reason: `Objetivo de gimnasio (${gymTarget}/semana)` })) notes.push(`Sin hueco para «${c.title}» (objetivo, no mínimo).`);
   runQ.slice(runMinN).forEach(c => { if (!place({ ...c, reason: `Objetivo de running (${runTarget}/semana)` })) notes.push(`Sin hueco para «${c.title}» (objetivo, no mínimo).`); });
@@ -215,12 +223,17 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
 
   // 6. Kilómetros
   const runs = placed.filter(p => p.sport === 'Running');
-  const fixedKm = runs.reduce((n, r) => n + (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : 0), 0);
-  const easy = runs.filter(r => r.kind === 'easy');
-  const easyKm = easy.length ? Math.min(12, Math.max(5, Math.round((s.runKmTarget - runKmDone - fixedKm) / easy.length))) : 0;
-  for (const r of runs) r.planned_km = r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : easyKm;
-  const kmTotal = runKmDone + runs.reduce((n, r) => n + r.planned_km, 0);
-  if (runs.length && Math.abs(kmTotal - s.runKmTarget) > 3) notes.push(`Volumen de running previsto: ${kmTotal} km (objetivo ${s.runKmTarget} km).`);
+  const kmGoal = runPlan ? runPlan.km : s.runKmTarget;
+  if (runPlan) for (const r of runs) r.planned_km = r.planKm;
+  else {
+    const fixedKm = runs.reduce((n, r) => n + (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : 0), 0);
+    const easy = runs.filter(r => r.kind === 'easy');
+    const easyKm = easy.length ? Math.min(12, Math.max(5, Math.round((s.runKmTarget - runKmDone - fixedKm) / easy.length))) : 0;
+    for (const r of runs) r.planned_km = r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : easyKm;
+  }
+  const kmTotal = Math.round((runKmDone + runs.reduce((n, r) => n + r.planned_km, 0)) * 10) / 10;
+  if (runs.length && Math.abs(kmTotal - kmGoal) > 3) notes.push(`Volumen de running previsto: ${kmTotal} km (objetivo de la semana ${kmGoal} km).`);
+  if (runPlan) notes.unshift(...runPlan.notes);
 
   placed.sort((a, b) => a.day - b.day || a.session_time.localeCompare(b.session_time));
   return { minMissing: gymMinLeft.length + runMinLeft.length > 0, mediumPlaced, sessions: placed, notes, restDays: days.filter(d => d.rest).map(d => d.i), legByDay: days.map(legOf) };

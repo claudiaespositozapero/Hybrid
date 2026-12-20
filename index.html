@@ -36,7 +36,7 @@ async function renderPlan(v){
   st=check(await own('planner_settings'))[0],settings={...DEFAULT_SETTINGS,...(st?.settings||{})},
   pw=check(await own('planner_weeks').eq('week_start',ws))[0],
   avail=pw?.availability?.length===7?pw.availability:(settings.availability||defaultAvailability()),
-  wods=pw?.wods||[],
+  wods=pw?.wods||[],wopts=pw?.options||{},
   routines=check(await own('gym_routines')).map(r=>r.name),
   rec=check(await own('recovery').order('record_date',{ascending:false}).limit(1))[0],
   wp=check(await own('weekly_plans').eq('week_start',ws))[0],
@@ -47,12 +47,13 @@ async function renderPlan(v){
  const ti=(new Date().getDay()+6)%7,startIdx=offset<0?7:offset===0?ti:0,startDate=day(Math.min(startIdx,6));
  const recent=rec&&(new Date(today())-new Date(rec.record_date))/864e5<=2?rec:null;
  const hasPlanner=rows.some(r=>r.source==='planner');
- const saveWeek=patch=>db.from('planner_weeks').upsert({user_id:user.id,week_start:ws,availability:avail,wods,...patch},{onConflict:'user_id,week_start'});
+ const saveWeek=patch=>db.from('planner_weeks').upsert({user_id:user.id,week_start:ws,availability:avail,wods,options:wopts,...patch},{onConflict:'user_id,week_start'});
  const sel=(name,obj,val)=>`<select name="${name}">${opts(Object.fromEntries(Object.entries(obj).map(([k,x])=>[k,`${k} · ${x}`])),String(val))}</select>`;
  const dayOpts=v=>opts(Object.fromEntries(names.map((n,i)=>[String(i),n])),String(v));
  v.innerHTML=weekHeader()+`
  <section><span class="eyebrow">Paso 1</span><h2>Disponibilidad</h2><p class="muted">Marca las franjas en las que puedes entrenar y cuántas sesiones aceptas cada día.</p>
  <form id="availForm">${names.map((n,i)=>`<div class="avail-row ${i<startIdx?'past':''}"><b>${n.slice(0,3)}</b><div class="chips">${SLOT_KEYS.map(k=>`<label class="chip"><input type="checkbox" name="s${i}_${k}" ${avail[i]?.slots?.includes(k)?'checked':''}><span>${SLOTS[k].label}</span></label>`).join('')}</div><select name="m${i}" aria-label="Máximo de sesiones">${opts({0:'0 ses.',1:'1 ses.',2:'2 ses.'},String(avail[i]?.max??0))}</select></div>`).join('')}
+ <div class="week-opts"><label class="chip"><input type="checkbox" name="noGym" ${wopts.noGym?'checked':''}><span>Esta semana no puedo ir al gimnasio</span></label><label class="chip"><input type="checkbox" name="homeStrength" ${wopts.homeStrength?'checked':''}><span>Sustituir por fuerza en casa</span></label></div>
  <label class="chip inline"><input type="checkbox" name="asDefault"><span>Usar como semana tipo</span></label><button>Guardar disponibilidad</button></form></section>
 
  <section><span class="eyebrow">Paso 2</span><h2>WOD de CrossFit y HYROX</h2><p class="muted">Interés alto: se respeta siempre que la carga lo permita. Medio: se incluye si no impide cumplir los mínimos. Bajo: solo si sobra hueco.</p>
@@ -84,7 +85,7 @@ async function renderPlan(v){
  <div class="row2"><label>Marca 5K actual (mm:ss)<input name="run_ref5k" value="${esc(rcfg.ref5k)}" pattern="\\d\\d?:\\d\\d"></label><label>Fecha HYROX (opcional)<input type="date" name="run_hyroxDate" value="${esc(rcfg.hyroxDate)}"></label></div>
  <button>Guardar objetivos</button></form></details>`;
  bindWeek();
- $('#availForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.currentTarget);const a=names.map((_,i)=>({slots:SLOT_KEYS.filter(k=>f.get(`s${i}_${k}`)),max:+f.get(`m${i}`)}));run(async()=>{check(await saveWeek({availability:a}));if(f.get('asDefault'))check(await db.from('planner_settings').upsert({user_id:user.id,settings:{...settings,availability:a}},{onConflict:'user_id'}));proposal=null;await render()})};
+ $('#availForm').onsubmit=e=>{e.preventDefault();const f=new FormData(e.currentTarget);const a=names.map((_,i)=>({slots:SLOT_KEYS.filter(k=>f.get(`s${i}_${k}`)),max:+f.get(`m${i}`)}));run(async()=>{check(await saveWeek({availability:a,options:{noGym:!!f.get('noGym'),homeStrength:!!f.get('noGym')&&!!f.get('homeStrength')}}));if(f.get('asDefault'))check(await db.from('planner_settings').upsert({user_id:user.id,settings:{...settings,availability:a}},{onConflict:'user_id'}));proposal=null;await render()})};
  form('#wodForm',async x=>{const w={id:crypto.randomUUID(),day:+x.day,time:x.time||null,sport:x.sport,title:x.title,description:x.description,interest:+x.interest,intensity:+x.intensity,leg:+x.leg};check(await saveWeek({wods:[...wods,w]}));proposal=null;await render()});
  document.querySelectorAll('[data-delwod]').forEach(b=>b.onclick=()=>run(async()=>{check(await saveWeek({wods:wods.filter((_,j)=>j!==+b.dataset.delwod)}));proposal=null;await render()}));
  form('#settingsForm',async x=>{const n={...settings},run={...rcfg,usePlan:'run_usePlan' in x};for(const[k,val]of Object.entries(x)){if(k==='run_usePlan')continue;if(k.startsWith('run_'))run[k.slice(4)]=val;else n[k]=k.endsWith('Slot')?val:+val}n.run=run;check(await db.from('planner_settings').upsert({user_id:user.id,settings:n},{onConflict:'user_id'}));proposal=null;await render()});
@@ -92,7 +93,7 @@ async function renderPlan(v){
  const replaceable=r=>r.source==='planner'&&r.status==='pending'&&r.session_date>=startDate;
  if($('#propose'))$('#propose').onclick=()=>run(async()=>{
   const kept=rows.filter(r=>!replaceable(r));
-  const res=planWeek({dates,startIdx,availability:avail,wods,routines,kept,settings,fatigue:recent,runPlan:rp});
+  const res=planWeek({dates,startIdx,availability:avail,wods,routines,kept,settings,fatigue:recent,runPlan:rp,options:wopts});
   proposal={week:ws,startDate,...res,replacing:rows.filter(replaceable).length};await render();$('#proposal').scrollIntoView({behavior:'smooth'})});
  if($('#apply'))$('#apply').onclick=()=>run(async()=>{
   check(await db.from('sessions').delete().eq('user_id',user.id).eq('source','planner').eq('status','pending').gte('session_date',proposal.startDate).lte('session_date',we));
