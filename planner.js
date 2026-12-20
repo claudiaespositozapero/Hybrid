@@ -1,4 +1,4 @@
-import { extraLoad, extraTemplate } from './extras.js';
+import { extraLoad, extraTemplate, walkLoad } from './extras.js';
 // HYBRID / 27 — motor de planificación semanal
 // Lógica pura: no toca Supabase ni el DOM. index.html la usa para generar la propuesta.
 
@@ -97,6 +97,9 @@ const runKind = t => /larga|long|behobia/i.test(t || '') ? 'long' : /serie|inter
 
 // Estimación de carga para sesiones que no la tienen guardada (manuales o antiguas)
 export function guessLoad(s) {
+  if (s.sport === 'Caminata') { const t = `${s.title} ${s.description || ''}`, inc = /(\d+(?:[.,]\d+)?)\s*%/.exec(t), sp = /(\d+(?:[.,]\d+)?)\s*km\/h/i.exec(t), mn = /(\d+)\s*min/.exec(t);
+    if (inc) { const w = walkLoad(+inc[1].replace(',', '.'), sp ? +sp[1].replace(',', '.') : 5, mn ? +mn[1] : 40); return { leg: w.leg, intensity: w.intensity }; }
+    if (/inclin|cinta|pendiente/i.test(t)) return { leg: 1, intensity: 2 }; }
   if (['Natación', 'Monte', 'Caminata', 'Bici', 'Movilidad'].includes(s.sport)) { const l = extraLoad(s.sport, s.intensity || 1, 0, 60); return { leg: l.leg, intensity: l.intensity }; }
   if (s.sport === 'HYROX') return { leg: 3, intensity: 3 };
   if (s.sport === 'CrossFit') return { leg: 2, intensity: 3 };
@@ -304,13 +307,19 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   const extras = (options.extras || []).filter(x => x.day == null || x.day === '' || +x.day >= startIdx);
   const autoExtras = [];
   for (const x of extras) {
-    const ld = extraLoad(x.type, x.intensity, +x.elevation || 0, +x.minutes || 60), tp = x.workout || extraTemplate(x);
+    const ld = extraLoad(x.type, x.intensity, +x.elevation || 0, +x.minutes || 60, x.incline, x.speed), tp = x.workout || extraTemplate(x);
     const c = { sport: x.type, kind: x.type === 'Monte' ? 'monte' : 'extra', title: tp.title, description: tp.description, planned_km: tp.km ?? null, leg: ld.leg, intensity: ld.intensity, muscles: ld.muscles, recovery: ld.intensity === 1 && ld.leg <= 1, slotPref: x.slot || (x.type === 'Monte' ? 'manana' : s.runSlot), time: x.time || null, extra: x.id };
     if (x.day != null && x.day !== '') {
       const d = days[+x.day], slot = slotOf(x.time) || (d.slots.includes(c.slotPref) ? c.slotPref : d.slots[0]) || 'manana';
-      const icx = injuryCheck(c), err = icx?.drop ? icx.drop : feasible(d, c, slot, true);
+      const icx = injuryCheck(c);
+      let err = icx?.drop ? icx.drop : feasible(d, c, slot, true), warn = '';
+      // Extras con día fijo: si solo falla por carga de piernas o intensidad, se respeta tu elección y se avisa
+      if (err === 'superaría la carga de piernas máxima del día' || err === 'ya hay otra sesión intensa ese día') {
+        warn = ` ⚠ Ojo: ${err === 'ya hay otra sesión intensa ese día' ? 'coincide con otra sesión intensa' : `con lo demás de ese día suma ${legOf(d) + c.leg} de carga de piernas (tu máximo es ${s.maxLegPerDay})`}. La mantengo porque la has elegido tú; si vas cargada, baja inclinación o duración.`;
+        err = null;
+      }
       if (err) notes.push(`No incluyo «${c.title}» (${DAY_NAMES[d.i]}): ${err}.`);
-      else put(d, c, slot, `Extra que has elegido para el ${DAY_NAMES[d.i]}.`);
+      else { put(d, c, slot, `Extra que has elegido para el ${DAY_NAMES[d.i]}.${warn}`); if (warn) notes.push(`«${c.title}» el ${DAY_NAMES[d.i]}:${warn}`); }
     } else autoExtras.push(c);
   }
 

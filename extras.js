@@ -15,14 +15,23 @@ export const HYROX_EQUIP = { remo: 'Remo', ski: 'SkiErg', trineo: 'Trineo', balo
 export const HYROX_EQUIP_DEFAULT = ['remo', 'cinta', 'pesas'];
 export const SWIM_FOCUS = { recuperacion: 'Recuperación', tecnica: 'Técnica', aerobico: 'Aeróbico' };
 
+// Caminata en cinta: ecuación del ACSM (VO2 = 0,1·v + 1,8·v·pendiente + 3,5; v en m/min)
+export function walkLoad(incline = 0, speed = 5, minutes = 30) {
+  const v = (+speed || 5) * 1000 / 60, g = (+incline || 0) / 100;
+  const met = (0.1 * v + 1.8 * v * g + 3.5) / 3.5;
+  const intensity = met >= 7 ? 3 : met >= 4.5 ? 2 : 1;
+  const leg = (+incline >= 10 && minutes >= 30) || minutes >= 120 ? 2 : +incline >= 5 || minutes >= 60 ? 1 : 0;
+  return { met: Math.round(met * 10) / 10, intensity, leg };
+}
+
 // carga estimada de cada extra
-export function extraLoad(type, intensity = 1, elevation = 0, minutes = 60) {
+export function extraLoad(type, intensity = 1, elevation = 0, minutes = 60, incline = null, speed = null) {
   const i = +intensity || 1;
   switch (type) {
     case 'Natación':  return { leg: 0, intensity: i, muscles: i >= 3 ? ['pull', 'push'] : [] };
     case 'HYROX':     return { leg: 3, intensity: Math.max(2, i), muscles: ['quads', 'posterior', 'pull', 'push'] };
     case 'Monte':     return { leg: elevation >= 800 || minutes >= 240 ? 3 : 2, intensity: Math.max(2, i), muscles: ['quads', 'posterior'] };
-    case 'Caminata':  return { leg: minutes >= 120 ? 1 : 0, intensity: 1, muscles: [] };
+    case 'Caminata':  { if (incline != null && incline !== '') { const w = walkLoad(incline, speed, minutes); return { leg: w.leg, intensity: w.intensity, muscles: [] }; } return { leg: minutes >= 120 || i >= 2 ? 1 : 0, intensity: i >= 2 ? 2 : 1, muscles: [] }; }
     case 'Bici':      return { leg: i >= 2 ? 2 : 1, intensity: i, muscles: i >= 2 ? ['quads'] : [] };
     default:          return { leg: 0, intensity: 1, muscles: [] };
   }
@@ -59,7 +68,11 @@ export function extraTemplate(x) {
     case 'HYROX': return hyroxWorkout(m, x.focus || 'comprometido', x.equip || HYROX_EQUIP_DEFAULT, x.seed ?? Date.now());
     case 'Natación': return swimWorkout(m, x.focus || (+x.intensity === 1 ? 'recuperacion' : 'aerobico'), x.seed ?? Date.now());
     case 'Monte':    return { title: x.title || 'Monte', description: `${Math.round(m / 60 * 10) / 10} h${x.elevation ? ` · +${x.elevation} m` : ''}. Ritmo de conversación en subida; usa bastones en bajadas largas para cuidar cuádriceps.` };
-    case 'Caminata': return { title: x.title || 'Caminata', description: `${m} min a paso vivo. Suma pasos y recuperación activa.` };
+    case 'Caminata': if (x.incline != null && x.incline !== '') { const w = walkLoad(x.incline, x.speed, m), lvl = ['', 'suave', 'moderada', 'alta'][w.intensity];
+      return { title: x.title || `Cinta ${x.incline} %`, description: `${m} min en cinta al ${x.incline} % a ${x.speed || 5} km/h (≈ ${String(w.met).replace('.', ',')} MET, intensidad ${lvl}). 5 min de calentamiento en llano antes y 5 de vuelta a la calma; sin agarrarte a la barra.` }; }
+      return +x.intensity >= 2
+      ? { title: x.title || 'Cinta inclinada', description: `${m} min: 5 min de calentamiento en llano, ${Math.max(10, m - 10)} min al ${+x.intensity >= 3 ? '12–15' : '8–12'} % a 5–5,5 km/h sin agarrarte a la barra, 5 min de vuelta a la calma. Trabaja glúteo, gemelo y Aquiles con poco impacto.` }
+      : { title: x.title || 'Caminata', description: `${m} min a paso vivo. Suma pasos y recuperación activa.` };
     case 'Bici':     return { title: x.title || 'Bici', description: `${m} min ${+x.intensity >= 2 ? 'a ritmo moderado' : 'suave, cadencia alta'}.` };
     default:         return { title: x.title || 'Movilidad', description: `${m} min: cadera, tobillo, columna torácica y hombro. Respiración tranquila.` };
   }
