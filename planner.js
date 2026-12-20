@@ -50,6 +50,7 @@ const KW = [
   [/hspu|handstand|pino|push.?ups?|flexi[oó]n|\bdips?\b|fondos|bench|press banca/, { push: 3 }],
   [/push press|push jerk|split jerk|\bjerk\b|shoulder press|strict press|press militar|press de hombro/, { push: 3, quads: 1 }],
   [/burpee/, { push: 1, quads: 1 }],
+  [/curl|b[ií]ceps/, { pull: 2 }], [/tr[ií]ceps|skull|extensi[oó]n de codo|press franc[eé]s|devil press|man ?maker/, { push: 2 }],
   [/toes.?to.?bar|\bt2b\b|knees.?to.?elbow|sit.?ups?|abmat|ghd|hollow|v.?ups?|plancha|plank|l.?sit|abdominal/, { core: 3 }],
   [/farmer|carry|paseo del granjero|sandbag|saco/, { core: 2, pull: 1, posterior: 1 }],
   [/assault|echo bike|air ?bike|\bbike\b|bici/, { quads: 2 }],
