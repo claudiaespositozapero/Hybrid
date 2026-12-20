@@ -25,3 +25,12 @@ nav button{display:grid;justify-items:center;gap:3px;min-width:0;flex:1;padding:
 .empty{padding:24px 12px;text-align:center;color:var(--muted)}.empty svg{width:30px;color:#5d6e63;margin-bottom:8px}
 .login-shell{max-width:430px;margin:8vh auto 0;padding:25px}.login-logo{display:grid;place-items:center;width:58px;height:58px;margin-bottom:24px;border-radius:18px;background:var(--lime);color:#142017;font-size:20px;font-weight:950}.login-shell h2{font-size:28px}.login-shell button{width:100%;margin-top:5px}
 @media(max-width:420px){main{padding-left:12px;padding-right:12px}.hero-grid{grid-template-columns:108px 1fr;gap:13px}.ring{width:104px}.hero-stat strong{font-size:21px}.quick-stat{padding:10px}.quick-stat strong{font-size:17px}.page-intro h2{font-size:23px}.row2{grid-template-columns:1fr}}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.avail-row{display:grid;grid-template-columns:36px 1fr 92px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #ffffff0d}.avail-row.past{opacity:.45}.avail-row select{margin:0;padding:7px 6px}
+.chips{display:flex;gap:5px;flex-wrap:wrap}.chip{display:inline-flex;cursor:pointer}.chip input{position:absolute;opacity:0;pointer-events:none}.chip span{padding:6px 10px;border-radius:999px;border:1px solid var(--border);color:var(--muted);font-size:12px}.chip input:checked+span{background:#b9df9c22;border-color:var(--lime);color:var(--lime)}.chip input:focus-visible+span{outline:2px solid var(--lime)}.chip.inline{margin:12px 0 10px}
+.wod{border-left:3px solid var(--sport);padding:8px 10px;margin:8px 0;background:#1b231e;border-radius:10px}.wod small{color:var(--sport)}.wod p{white-space:pre-wrap;margin:6px 0 0;color:#c3cdc6;font-size:13px}.wod button{font-size:12px;padding:5px 9px}
+details.add,details.settings{margin-top:10px}details summary{cursor:pointer;color:var(--lime);font-weight:650;padding:6px 0}details.settings{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px 16px;margin:10px 0}
+details.why{margin:6px 0;font-size:12px;color:#c3cdc6}details.why summary{color:var(--muted);font-weight:500;padding:2px 0}
+.proposal article{margin:8px 0}.why-text{font-size:12px;color:#c3cdc6!important}.leg{letter-spacing:2px;color:#e7a38c;font-size:11px}.rest{color:var(--lime);font-weight:700}
+.session>small{display:block}
+@media(max-width:420px){.row3{grid-template-columns:1fr 1fr}.avail-row{grid-template-columns:32px 1fr 84px}.chip span{padding:6px 8px}}
