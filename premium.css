@@ -120,3 +120,5 @@ details.step{background:linear-gradient(145deg,var(--surface),#18201c);border:1p
 .mc-detail p{margin:6px 0}
 .runplan p.muted{white-space:pre-wrap}.legend{flex-wrap:wrap;row-gap:4px}
 .name-form{display:flex;gap:6px;margin:4px 0 8px}.name-form input{margin:0}.name-form button{flex:none}
+article.empty-day{padding:10px 16px;opacity:.6}article.empty-day h3{font-size:14px;margin:0}article.empty-day button{padding:6px 10px;font-size:12px}
+.rec-list div{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #ffffff0a;font-size:13px}.rec-list span{color:var(--muted)}
