@@ -266,12 +266,11 @@ function proposalHtml(p){
 }
 function exerciseText(x){return Array.isArray(x)?x.map(v=>typeof v==='string'?v:JSON.stringify(v)).join('\n'):JSON.stringify(x??'')}
 async function enter(u){user=u;$('#login').hidden=!!u;$('#app').hidden=!u;$('#logout').hidden=!u;if(u)await render();else $('#view').innerHTML=''}
-form('#auth',async x=>{let r=check(await db.auth.signInWithPassword(x));await enter(r.user)});
+form('#auth',async x=>{let r=check(await db.auth.signInWithPassword({email:x.email.trim(),password:x.password}));await enter(r.user)});
 $('#logout').onclick=()=>{if(confirm('¿Cerrar sesión?'))run(async()=>{check(await db.auth.signOut());await enter(null)})};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;run(render)});
 hydrateIcons();
 $('#brandYear').textContent=String(Math.max(2027,new Date().getFullYear())).slice(-2);
 run(async()=>{let r=check(await db.auth.getSession());await enter(r.session?.user)});
-db.auth.onAuthStateChange((ev,session)=>{if(ev==='SIGNED_OUT'&&user)enter(null);else if(ev==='SIGNED_IN'&&!user&&session?.user)run(()=>enter(session.user))});
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 </script></body></html>
