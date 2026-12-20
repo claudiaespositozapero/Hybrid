@@ -67,6 +67,8 @@ export function planWeek(args) {
 function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {} }, excluded = new Set()) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const notes = [];
+  // días con gimnasio esta semana (null = todos); compatibilidad con la opción antigua noGym
+  const gymDays = options.noGym ? [] : Array.isArray(options.gymDays) && options.gymDays.length < 7 ? options.gymDays.map(Number) : null;
   const days = dates.map((date, i) => {
     const a = availability?.[i] || { slots: [], max: 0 };
     return { i, date, slots: SLOT_KEYS.filter(k => a.slots?.includes(k)), max: Math.min(+a.max || 0, 2), items: [], locked: i < startIdx, rest: false };
@@ -100,6 +102,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   const free = d => d.locked || d.rest ? 0 : Math.max(0, Math.min(d.max, d.slots.length) - d.items.length);
 
   function feasible(d, c, slot, fixed = false) {
+    if (c.sport === 'Gimnasio' && !c.home && gymDays && !gymDays.includes(d.i)) return 'sin acceso al gimnasio ese día';
     if (d.locked || d.rest) return 'día bloqueado o de descanso';
     if (d.items.length >= d.max) return `ya hay ${d.items.length} sesión(es) ese día`;
     if (!fixed && !d.slots.includes(slot)) return 'franja no disponible';
@@ -186,10 +189,22 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     { sport: 'Gimnasio', kind: 'gym', title: 'Fuerza en casa · tren inferior', description: 'Sin material: sentadilla búlgara, hip thrust a una pierna, zancadas, puente de glúteo, isométricos. 3–4 rondas.', lower: true, leg: 2, intensity: 2, slotPref: s.gymSlot },
     { sport: 'Gimnasio', kind: 'gym', title: 'Fuerza en casa · tren superior y core', description: 'Sin material: flexiones, fondos en silla, remo con toalla o mochila, plancha y hollow. 3–4 rondas.', lower: false, leg: 0, intensity: 2, slotPref: s.gymSlot },
   ];
-  if (options.noGym) notes.push(options.homeStrength ? 'Sin gimnasio esta semana: lo sustituyo por dos sesiones de fuerza en casa sin material.' : 'Sin gimnasio esta semana: no planifico sesiones de gimnasio.');
-  const gymQ = options.noGym ? (options.homeStrength ? homeQ : []) : rts.map(name => ({ sport: 'Gimnasio', kind: 'gym', title: name, lower: isLower(name), leg: isLower(name) ? 3 : 0, intensity: 2, slotPref: s.gymSlot }));
-  // las de pierna primero dentro de los mínimos (son las más difíciles de encajar)
-  const gymMinN = options.noGym ? gymQ.length : Math.max(0, s.gymMin - gymDone), gymTotN = options.noGym ? gymQ.length : Math.max(0, gymTarget - gymDone);
+  const noGym = gymDays && gymDays.length === 0;
+  const gymLimited = gymDays && gymDays.length > 0;
+  if (noGym) notes.push(options.homeStrength ? 'Sin gimnasio esta semana: lo sustituyo por dos sesiones de fuerza en casa sin material.' : 'Sin gimnasio esta semana: no planifico sesiones de gimnasio.');
+  if (gymLimited) notes.push(`Gimnasio solo ${gymDays.map(i => DAY_NAMES[i]).join(', ')}.${options.homeStrength ? ' Lo que no quepa, en casa.' : ''}`);
+  const homeHomeQ = homeQ.map(h => ({ ...h, home: true }));
+  const gymQ = noGym ? (options.homeStrength ? homeHomeQ : []) : rts.map(name => ({ sport: 'Gimnasio', kind: 'gym', title: name, lower: isLower(name), leg: isLower(name) ? 3 : 0, intensity: 2, slotPref: s.gymSlot }));
+  // si una sesión de gimnasio no cabe en los días con acceso, se cambia por su versión en casa (máx. una de cada)
+  const homeUsed = new Set();
+  const tryHome = c => {
+    if (!gymLimited || !options.homeStrength) return false;
+    const h = homeHomeQ[c.lower ? 0 : 1];
+    if (homeUsed.has(h.title)) return false;
+    if (place({ ...h, reason: `«${c.title}» no cabe en tus días de gimnasio: fuerza en casa` })) { homeUsed.add(h.title); return true; }
+    return false;
+  };
+  const gymMinN = noGym ? gymQ.length : Math.max(0, s.gymMin - gymDone), gymTotN = noGym ? gymQ.length : Math.max(0, gymTarget - gymDone);
   const gymOrdered = [...gymQ.filter(g => g.lower), ...gymQ.filter(g => !g.lower)];
   const gymMinQ = gymOrdered.slice(0, gymMinN);
   const gymExtraQ = gymQ.filter(g => !gymMinQ.includes(g)).slice(0, Math.max(0, gymTotN - gymMinQ.length));
@@ -212,13 +227,13 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   const runMinQ = runQ.slice(0, runMinN);
   // la tirada larga primero (quiere el fin de semana), luego gimnasio, luego el resto de running
   runMinQ.filter(c => c.kind === 'long').forEach(c => { if (!place({ ...c, reason: `Mínimo de running (${s.runMin}/semana)` })) runMinLeft.push(c); });
-  for (const c of gymMinQ) if (!place({ ...c, reason: options.noGym ? 'Semana sin gimnasio: fuerza en casa' : `Mínimo de gimnasio (${s.gymMin}/semana)` })) (options.noGym ? notes.push(`Sin hueco para «${c.title}».`) : gymMinLeft.push(c));
+  for (const c of gymMinQ) if (!place({ ...c, reason: noGym ? 'Semana sin gimnasio: fuerza en casa' : `Mínimo de gimnasio (${s.gymMin}/semana)` }) && !tryHome(c)) (noGym ? notes.push(`Sin hueco para «${c.title}».`) : gymMinLeft.push(c));
   runMinQ.filter(c => c.kind !== 'long').forEach(c => { if (!place({ ...c, reason: `Mínimo de running (${s.runMin}/semana)` })) runMinLeft.push(c); });
-  for (const c of gymExtraQ) if (!place({ ...c, reason: `Objetivo de gimnasio (${gymTarget}/semana)` })) notes.push(`Sin hueco para «${c.title}» (objetivo, no mínimo).`);
+  for (const c of gymExtraQ) if (!place({ ...c, reason: `Objetivo de gimnasio (${gymTarget}/semana)` }) && !tryHome(c)) notes.push(`Sin hueco para «${c.title}» (objetivo, no mínimo).`);
   runQ.slice(runMinN).forEach(c => { if (!place({ ...c, reason: `Objetivo de running (${runTarget}/semana)` })) notes.push(`Sin hueco para «${c.title}» (objetivo, no mínimo).`); });
   activeWods.filter(w => +w.interest === 1).forEach(placeFixed);
 
-  if (gymMinLeft.length) notes.unshift(`⚠ No llegas al mínimo de gimnasio: faltan ${gymMinLeft.map(c => c.title).join(', ')}. Añade disponibilidad o baja el interés de algún WOD.`);
+  if (gymMinLeft.length) (gymLimited ? notes.push(`Con tus días de gimnasio no llegas al mínimo: quedan fuera ${gymMinLeft.map(c => c.title).join(', ')}.${options.homeStrength ? '' : ' Marca «Lo que no quepa, hacerlo en casa» para cubrirlas.'}`) : notes.unshift(`⚠ No llegas al mínimo de gimnasio: faltan ${gymMinLeft.map(c => c.title).join(', ')}. Añade disponibilidad o baja el interés de algún WOD.`));
   if (runMinLeft.length) notes.unshift(`⚠ No llegas al mínimo de running: falta ${runMinLeft.map(c => c.title.toLowerCase()).join(', ')}.`);
 
   // 6. Kilómetros
@@ -236,7 +251,7 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   if (runPlan) notes.unshift(...runPlan.notes);
 
   placed.sort((a, b) => a.day - b.day || a.session_time.localeCompare(b.session_time));
-  return { minMissing: gymMinLeft.length + runMinLeft.length > 0, mediumPlaced, sessions: placed, notes, restDays: days.filter(d => d.rest).map(d => d.i), legByDay: days.map(legOf) };
+  return { minMissing: (gymLimited ? 0 : gymMinLeft.length) + runMinLeft.length > 0, mediumPlaced, sessions: placed, notes, restDays: days.filter(d => d.rest).map(d => d.i), legByDay: days.map(legOf) };
 }
 
 const cap = t => t[0].toUpperCase() + t.slice(1);
