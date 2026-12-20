@@ -52,3 +52,8 @@ details.why{margin:6px 0;font-size:12px;color:#c3cdc6}details.why summary{color:
 .sport-pills{display:flex;flex-wrap:wrap;gap:6px}.sport-pills span{font-size:12px;padding:5px 10px;border-radius:999px;background:color-mix(in srgb,var(--sport) 18%,transparent);color:var(--sport);font-weight:650}
 .hl{list-style:none;padding:0;margin:6px 0}.hl li{padding:9px 12px;border-radius:10px;margin:6px 0;font-size:14px;background:#ffffff08;border-left:3px solid var(--muted)}.hl li.good{border-color:var(--lime)}.hl li.ok{border-color:#7cc6e8}.hl li.warn{border-color:#edc66e}
 .rp-grid strong{font-variant-numeric:tabular-nums}.page-intro.line{align-items:end}
+.card-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px}.card-actions button{font-size:12px;padding:6px 10px}.cal-link{text-decoration:none;font-size:18px;padding:2px 6px;border-radius:8px;background:#ffffff0a}
+.planb-box p{margin:6px 0 0;font-size:14px}.planb-box{margin:10px 0}
+.streak{display:flex;gap:12px;align-items:center;padding:12px 16px;border-color:#edc66e44}.streak-flame{font-size:28px}.streak b{display:block;font-size:17px}.streak small{color:var(--muted)}
+.cal-export{padding:12px 16px}
+.x-hyrox[hidden]{display:none}

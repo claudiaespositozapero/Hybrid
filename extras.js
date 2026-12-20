@@ -2,12 +2,17 @@
 
 export const EXTRA_TYPES = {
   'Natación':  { color: '#7cc6e8', icon: 'swim' },
+  'HYROX':     { color: '#edc66e', icon: 'heart' },
   'Monte':     { color: '#c9a77c', icon: 'mountain' },
   'Caminata':  { color: '#9fb8a5', icon: 'walk' },
   'Bici':      { color: '#e8d27c', icon: 'bike' },
   'Movilidad': { color: '#d7a8d8', icon: 'stretch' },
 };
 export const EXTRA_INTENSITY = { 1: 'Suave', 2: 'Moderada', 3: 'Intensa' };
+export const GENERATED = ['Natación', 'HYROX'];
+export const HYROX_FOCUS = { simulacro: 'Simulacro', comprometido: 'Running comprometido', estaciones: 'Estaciones' };
+export const HYROX_EQUIP = { remo: 'Remo', ski: 'SkiErg', trineo: 'Trineo', balon: 'Balón medicinal', cinta: 'Cinta', pesas: 'Mancuernas / kettlebells' };
+export const HYROX_EQUIP_DEFAULT = ['remo', 'cinta', 'pesas'];
 export const SWIM_FOCUS = { recuperacion: 'Recuperación', tecnica: 'Técnica', aerobico: 'Aeróbico' };
 
 // carga estimada de cada extra
@@ -15,6 +20,7 @@ export function extraLoad(type, intensity = 1, elevation = 0, minutes = 60) {
   const i = +intensity || 1;
   switch (type) {
     case 'Natación':  return { leg: 0, intensity: i, muscles: i >= 3 ? ['pull', 'push'] : [] };
+    case 'HYROX':     return { leg: 3, intensity: Math.max(2, i), muscles: ['quads', 'posterior', 'pull', 'push'] };
     case 'Monte':     return { leg: elevation >= 800 || minutes >= 240 ? 3 : 2, intensity: Math.max(2, i), muscles: ['quads', 'posterior'] };
     case 'Caminata':  return { leg: minutes >= 120 ? 1 : 0, intensity: 1, muscles: [] };
     case 'Bici':      return { leg: i >= 2 ? 2 : 1, intensity: i, muscles: i >= 2 ? ['quads'] : [] };
@@ -50,10 +56,55 @@ export function swimWorkout(minutes = 45, focus = 'aerobico', seed = Date.now())
 export function extraTemplate(x) {
   const m = +x.minutes || 60;
   switch (x.type) {
+    case 'HYROX': return hyroxWorkout(m, x.focus || 'comprometido', x.equip || HYROX_EQUIP_DEFAULT, x.seed ?? Date.now());
     case 'Natación': return swimWorkout(m, x.focus || (+x.intensity === 1 ? 'recuperacion' : 'aerobico'), x.seed ?? Date.now());
     case 'Monte':    return { title: x.title || 'Monte', description: `${Math.round(m / 60 * 10) / 10} h${x.elevation ? ` · +${x.elevation} m` : ''}. Ritmo de conversación en subida; usa bastones en bajadas largas para cuidar cuádriceps.` };
     case 'Caminata': return { title: x.title || 'Caminata', description: `${m} min a paso vivo. Suma pasos y recuperación activa.` };
     case 'Bici':     return { title: x.title || 'Bici', description: `${m} min ${+x.intensity >= 2 ? 'a ritmo moderado' : 'suave, cadencia alta'}.` };
     default:         return { title: x.title || 'Movilidad', description: `${m} min: cadera, tobillo, columna torácica y hombro. Respiración tranquila.` };
   }
+}
+
+// ---------- HYROX en un gimnasio convencional ----------
+function stations(eq, seed, half = false) {
+  const h = (full, part) => half ? part : full, has = k => eq.includes(k);
+  return [
+    { name: 'SkiErg', txt: has('ski') ? `${h(1000, 500)} m SkiErg` : pick([`${h(100, 50)} jalones con brazos rectos en polea alta, en bloques de 20`, `${h(80, 40)} «ski» con mancuernas ligeras (bisagra de cadera + brazos)`], seed) },
+    { name: 'Empuje de trineo', txt: has('trineo') ? `${h(50, 25)} m empuje de trineo` : has('cinta') ? `Cinta apagada empujando: ${h(4, 2)} × 30 s fuerte` : `Prensa pesada ${h(4, 2)} × 12 + ${h(20, 10)} m de zancadas rápidas` },
+    { name: 'Arrastre de trineo', txt: has('trineo') ? `${h(50, 25)} m arrastre de trineo` : `Polea baja: ${h(4, 2)} × 12 remo pesado + ${h(4, 2)} × 10 pasos caminando hacia atrás tirando de la polea` },
+    { name: 'Burpee broad jumps', txt: `${h(80, 40)} m de burpees con salto horizontal (o ${h(40, 20)} burpees con salto si no hay espacio)` },
+    { name: 'Remo', txt: has('remo') ? `${h(1000, 500)} m de remo` : `Bici ${h(2.5, 1.2)} km a ritmo fuerte` },
+    { name: 'Paseo del granjero', txt: `${h(200, 100)} m de paseo del granjero con 2 × 16 kg${has('pesas') ? '' : ' (discos si no hay mancuernas)'}` },
+    { name: 'Zancadas con saco', txt: `${h(100, 50)} m de zancadas con 10 kg (disco al pecho o 2 × 5 kg)` },
+    { name: 'Wall balls', txt: has('balon') ? `${h(100, 50)} wall balls con 4 kg` : `${h(75, 40)} thrusters con 2 × 5 kg, en bloques` },
+  ];
+}
+const RUN_GYM = (km, eq) => eq.includes('cinta') ? `${km} km en cinta (1 % de pendiente) a ritmo HYROX` : `${km} km de carrera a ritmo HYROX`;
+
+export function hyroxWorkout(minutes = 60, focus = 'comprometido', eq = HYROX_EQUIP_DEFAULT, seed = Date.now()) {
+  const L = [], warm = 'Calentamiento 10 min: 5 min remo o bici suave + movilidad de cadera y 2 rondas de 5 sentadillas, 5 burpees y 10 balanceos.';
+  L.push(warm);
+  let title;
+  if (focus === 'simulacro') {
+    const full = minutes >= 85, st = stations(eq, seed, !full);
+    title = full ? 'HYROX · simulacro completo' : 'HYROX · medio simulacro';
+    if (full) st.forEach((x, i) => L.push(`${i + 1}. ${RUN_GYM(1, eq)} → ${x.txt}`));
+    else { [0, 2, 4, 6].forEach((i, n) => L.push(`${n + 1}. ${RUN_GYM(1, eq)} → ${st[i].txt} → ${st[i + 1].txt}`)); }
+    L.push('Sin descanso entre bloques: es un simulacro. Apunta el tiempo total para compararlo la próxima vez.');
+  } else if (focus === 'estaciones') {
+    const st = stations(eq, seed, true), sel = [0, 1, 2, 3, 4, 5, 6, 7].sort((a, b) => ((a * 7 + seed) % 11) - ((b * 7 + seed) % 11)).slice(0, minutes >= 50 ? 5 : 4);
+    const rounds = minutes >= 50 ? 3 : 2;
+    title = 'HYROX · estaciones';
+    L.push(`${rounds} rondas, esfuerzo 7/10, 2 min de descanso entre rondas:`);
+    sel.forEach(i => L.push(`· ${st[i].txt}`));
+    L.push('Prioriza técnica y transiciones rápidas, no el máximo peso.');
+  } else {
+    const n = Math.max(3, Math.min(6, Math.floor((minutes - 20) / 9))), st = stations(eq, seed, true);
+    title = 'HYROX · running comprometido';
+    L.push(`${n} rondas: ${RUN_GYM(1, eq)} + una estación (rotando). 1 min de descanso entre rondas:`);
+    for (let r = 0; r < n; r++) L.push(`${r + 1}. 1 km → ${st[(r * 3 + seed) % 8].txt}`);
+    L.push('Objetivo: que el km después de la estación salga a un ritmo parecido al primero.');
+  }
+  L.push('Vuelta a la calma 5–10 min: caminar o bici suave y estirar cuádriceps, glúteo y gemelo.');
+  return { title, description: `${minutes} min · material: ${eq.map(k => HYROX_EQUIP[k]).join(', ') || 'básico'}\n` + L.join('\n') };
 }
