@@ -44,3 +44,6 @@ details.why{margin:6px 0;font-size:12px;color:#c3cdc6}details.why summary{color:
 .alert{border-color:#edc66e66;background:linear-gradient(145deg,#332f22,#1d1f19)}.alert p{margin:6px 0}.alert b{color:#edc66e}
 .next{border-left:3px solid var(--sport);padding-left:9px;margin:8px 0}.next b{color:var(--muted);font-weight:600;margin-right:6px}
 .rec-done p{margin:6px 0 0;color:#dfe8e1}.hero .metric span{font-size:10px;color:var(--muted);text-transform:uppercase}
+.routine input[name^=n]{margin:0;font-weight:700}.routine .chips{margin:10px 0 6px}.routine .line{gap:8px}.routine .danger{font-size:12px;padding:7px 10px;flex:none}
+.lbl{display:block;font-size:13px;margin:4px 0 6px}#wodMus{margin-bottom:12px}
+.wod .line span{display:flex;gap:6px}.x-swim[hidden],.x-monte[hidden]{display:none}
