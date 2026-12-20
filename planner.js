@@ -1,4 +1,4 @@
-import { extraLoad, extraTemplate, walkLoad } from './extras.js?v=20261220g';
+import { extraLoad, extraTemplate, walkLoad } from './extras.js?v=20261220h';
 // HYBRID / 27 — motor de planificación semanal
 // Lógica pura: no toca Supabase ni el DOM. index.html la usa para generar la propuesta.
 
@@ -131,7 +131,7 @@ export function planWeek(args) {
   }
 }
 
-function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {}, steps = [], edge = {}, injuries = [] }, excluded = new Set()) {
+function build({ dates, startIdx = 0, availability, wods = [], routines = [], kept = [], settings = {}, fatigue = null, runPlan = null, options = {}, steps = [], edge = {}, injuries = [], goals = [] }, excluded = new Set()) {
   const s = { ...DEFAULT_SETTINGS, ...settings };
   const notes = [];
   // Molestias activas
@@ -156,6 +156,8 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     const a = availability?.[i] || { slots: [], max: 0 };
     return { i, date, slots: SLOT_KEYS.filter(k => a.slots?.includes(k)), max: Math.min(+a.max || 0, 2), items: [], locked: i < startIdx, rest: false };
   });
+
+  const goalDays = (goals || []).map(g => ({ i: dates.indexOf(g.date), name: g.name, guard: g.priority === 'A' ? 3 : 2 })).filter(g => g.i >= 0);
 
   // Días frontera: domingo de la semana anterior y lunes de la siguiente (solo para comparar cargas)
   const edgeDay = (i, list) => ({ i, date: null, slots: [], max: 0, locked: true, rest: false, items: (list || []).filter(k => k.status !== 'skipped').map(k => { const g = guessLoad(k); return { ...k, kept: true, leg: k.leg_load ?? g.leg, intensity: k.intensity ?? g.intensity, muscles: k.details?.muscles ? k.details.muscles : k.sport === 'Gimnasio' ? routineMuscles(k.title, routineList) : ['CrossFit', 'HYROX'].includes(k.sport) ? detectMuscles(`${k.title} ${k.description || ''}`, k.sport).muscles : k.sport === 'Monte' ? ['quads', 'posterior'] : [] }; }) });
@@ -214,6 +216,8 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
     if (legOf(d) + c.leg > s.maxLegPerDay) return 'superaría la carga de piernas máxima del día';
     if (legTired && d.i === startIdx && c.leg >= 2) return 'fatiga de piernas alta hoy';
     if (!fixed && c.leg >= 3 && (legOf(at(d.i - 1)) >= 3 || legOf(at(d.i + 1)) >= 3)) return 'dos días seguidos con carga alta de piernas';
+    // Proteger los días previos a un objetivo: 3 días sin pierna fuerte ni intensidad alta (2 si es secundario)
+    if (!fixed && !c.goal) { const gd = goalDays.find(g => d.i < g.i && g.i - d.i <= g.guard); if (gd && (c.leg >= 3 || c.intensity >= 3)) return `quedan ${gd.i - d.i} día(s) para ${gd.name}`; }
     return null;
   }
 
@@ -302,6 +306,20 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   // 3. WOD de interés alto (día y hora fijos): primero, porque condicionan todo lo demás
   const activeWods = wods.filter(w => !(tired && +w.interest === 1) && w.day >= startIdx && !excluded.has(w.id));
   activeWods.filter(w => +w.interest === 3).forEach(placeFixed);
+
+  // Objetivos (carreras y HYROX) que caen esta semana: sesión fija en su día, antes que nada
+  for (const g of goals || []) {
+    const d = days.find(x => x.date === g.date);
+    if (!d || d.i < startIdx) continue;
+    if (d.items.some(x => (x.title || '').toLowerCase() === (g.name || '').toLowerCase())) continue; // ya está en el calendario
+    const isH = g.type === 'hyrox', km = +g.distance || 0;
+    const c = isH
+      ? { sport: 'HYROX', kind: 'goal', title: g.name || 'HYROX', description: `Competición${g.category ? ' · ' + g.category : ''}. Calienta bien, sal controlada en los primeros km y no te pases en el primer trineo.`, leg: 3, intensity: 3, muscles: ['quads', 'posterior', 'pull', 'push'] }
+      : { sport: 'Running', kind: km >= Math.max(8, (runPlan?.long?.km || 10) * 0.7) ? 'long' : 'series', title: g.name || 'Carrera', planned_km: km, description: `${g.priority === 'A' ? 'Carrera principal' : 'Carrera secundaria'}${g.goal ? ` · objetivo ${g.goal}` : ''}. Sal prudente y aprieta en el último tercio.`, leg: km >= 15 ? 3 : 2, intensity: 3, muscles: [] };
+    const slot = d.slots.includes('manana') || !d.slots.length ? 'manana' : d.slots[0];
+    put(d, { ...c, goal: true }, slot, `${g.priority === 'A' ? '🎯 Objetivo principal' : 'Objetivo'}: ${g.name}. Fecha fija; el resto de la semana se organiza alrededor.`);
+    if (!isH) { runDone++; runKindsDone.push(c.kind); }
+  }
 
   // Extras de la semana (no cuentan para los objetivos de gimnasio/running)
   const extras = (options.extras || []).filter(x => x.day == null || x.day === '' || +x.day >= startIdx);
@@ -407,12 +425,12 @@ function build({ dates, startIdx = 0, availability, wods = [], routines = [], ke
   // 6. Kilómetros
   const runs = placed.filter(p => p.sport === 'Running');
   const kmGoal = runPlan ? runPlan.km : s.runKmTarget;
-  if (runPlan) for (const r of runs) r.planned_km = r.planKm;
+  if (runPlan) for (const r of runs) if (!r.goal) r.planned_km = r.planKm;
   else {
-    const fixedKm = runs.reduce((n, r) => n + (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : 0), 0);
+    const fixedKm = runs.filter(r => !r.goal).reduce((n, r) => n + (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : 0), 0);
     const easy = runs.filter(r => r.kind === 'easy');
     const easyKm = easy.length ? Math.min(12, Math.max(5, Math.round((s.runKmTarget - runKmDone - fixedKm) / easy.length))) : 0;
-    for (const r of runs) r.planned_km = r.planKm ?? (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : easyKm);
+    for (const r of runs) if (!r.goal) r.planned_km = r.planKm ?? (r.kind === 'long' ? s.longRunKm : r.kind === 'series' ? s.seriesKm : easyKm);
   }
   const kmTotal = Math.round((runKmDone + runs.reduce((n, r) => n + r.planned_km, 0)) * 10) / 10;
   if (runs.length && !runSev && Math.abs(kmTotal - kmGoal) > 3) notes.push(`Volumen de running previsto: ${kmTotal} km (objetivo de la semana ${kmGoal} km).`);

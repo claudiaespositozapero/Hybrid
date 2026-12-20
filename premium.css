@@ -102,3 +102,4 @@ details.step{background:linear-gradient(145deg,var(--surface),#18201c);border:1p
 .day-btn.st-rest,.day-btn.st-empty{opacity:.6}
 .days .day-btn.is-today{background:var(--lime);color:#142017;border-color:var(--lime)}.days .day-btn.is-today span{color:#142017}.days .day-btn.is-today i{background:#142017;color:var(--lime)}
 .days .day-btn.selected{box-shadow:0 0 0 2px #fff}
+.goal-badge{font-size:12px;font-weight:700;color:#edc66e;background:#edc66e18;padding:4px 9px;border-radius:999px;margin-left:auto;margin-right:8px}

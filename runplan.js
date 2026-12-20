@@ -144,7 +144,7 @@ export function runWeek(weekStart, cfg = {}) {
       notes.push(`Bloque ${h.name || 'HYROX'} (faltan ${H} semana${H > 1 ? 's' : ''}): la calidad pasa a kilómetros a ritmo de competición.`);
     } else if (H === 0) {
       km *= 0.5; longKm = Math.min(longKm, 6); q = { title: 'Activación', d: '20 min suave + 4 × 1 min alegre.' }; normal = false;
-      notes.push(`Semana de ${h.name || 'HYROX'}: añade la competición como WOD de interés alto; el running queda en mínimos.`);
+      notes.push(`Semana de ${h.name || 'HYROX'}: la competición va fija en su día y el running queda en mínimos.`);
     } else if (H === -1) {
       km *= 0.6; longKm = Math.min(longKm, 8); q = { title: 'Rodaje con progresivos', d: 'Solo si las piernas están recuperadas.' }; normal = false;
       notes.push(`Semana posterior a ${h.name || 'HYROX'}: recuperación.`);
