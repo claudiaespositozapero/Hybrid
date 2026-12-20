@@ -1,4 +1,4 @@
-import { extraLoad, extraTemplate, walkLoad } from './extras.js?v=20261220j';
+import { extraLoad, extraTemplate, walkLoad } from './extras.js?v=20261220k';
 // HYBRID / 27 — motor de planificación semanal
 // Lógica pura: no toca Supabase ni el DOM. index.html la usa para generar la propuesta.
 
