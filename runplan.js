@@ -74,6 +74,21 @@ function quality(phase, w, pc, g) {
   return opts[Math.abs(w) % opts.length];
 }
 
+// Cómo hacer cada sesión de calidad al aire libre y en cinta (velocidades calculadas con tus ritmos)
+const kmh = pace => (3600 / pace).toFixed(1).replace('.', ',');
+export function howTo(title, pc) {
+  const t = (title || '').toLowerCase(), E = kmh(pc.easy[1]), Ef = kmh(pc.easy[0]), I = kmh(pc.interval), T = kmh(pc.tempo), R = kmh(pc.race);
+  const tip = 'Truco cinta: sube la velocidad unos 10 s antes de empezar cada bloque, porque tarda en acelerar. Pon siempre 1 % de inclinación.';
+  if (/test/.test(t)) return { fuera: 'En pista (12,5 vueltas) o en un recorrido llano y medido. Empieza unos segundos por debajo de tu ritmo y aprieta en el último km.', cinta: `Empieza a ${kmh(pc.interval / 0.98 * 1.02)} km/h y sube 0,2–0,3 km/h cada km si vas bien. En cinta suele salir algo más rápido que en la calle.` };
+  if (/serie|hyrox/.test(t)) return { fuera: 'Mejor en pista: 1 km son 2,5 vueltas, 800 m son 2 y 400 m es 1. Si no tienes pista, busca un tramo llano y usa la vuelta automática del reloj. Recupera trotando muy suave.', cinta: `Series a ${/hyrox/.test(t) ? T : I} km/h y recuperación a ${E} km/h o caminando. ${tip}` };
+  if (/cuesta/.test(t)) return { fuera: 'Busca una cuesta del 4–8 % de 150–300 m. Sube con pasos cortos, braceo activo y tronco erguido; baja andando o trotando muy suave.', cinta: `Inclinación del 6–8 % a ${Ef} km/h o la velocidad que te dé un esfuerzo 8/10. Recupera bajando a 1 % y trotando suave.` };
+  if (/tempo|ritmo carrera|ritmo behobia/.test(t)) return { fuera: 'Recorrido llano y sin semáforos. Fíjate en el ritmo medio del bloque, no en el instantáneo del reloj.', cinta: `Bloques a ${/ritmo/.test(t) ? R : T} km/h al 1 %. Si se te hace largo, divídelo en bloques de 8–10 min con 1 min suave.` };
+  if (/fartlek/.test(t)) return { fuera: 'Haz los cambios por tiempo con el reloj, donde caigan. Los rápidos, a ritmo de 10K: puedes decir frases cortas, no conversar.', cinta: `Alterna ${I} km/h en los rápidos y ${E} km/h en los suaves.` };
+  if (/progresiv/.test(t)) return { fuera: 'Progresivos en llano: empieza suave y acelera poco a poco hasta un ritmo rápido pero controlado, sin esprintar. Vuelve andando.', cinta: `4–6 × 20 s subiendo hasta ${I} km/h y bajando de nuevo a ${E} km/h.` };
+  if (/activaci/.test(t)) return { fuera: 'Muy suave, solo para soltar piernas. Los cambios cortos, alegres pero sin cansarte.', cinta: `${E} km/h y cambios de 1 min a ${R} km/h.` };
+  return null;
+}
+
 const dayIdx = date => { const g = new Date(date + 'T12:00').getDay(); return g === 0 ? 6 : g - 1; };
 
 export function runWeek(weekStart, cfg = {}) {
@@ -151,6 +166,7 @@ export function runWeek(weekStart, cfg = {}) {
     }
   }
 
+  { const h = !q.fixedDay && howTo(q.title, pc); if (h) q = { ...q, d: `${q.d}\n\nAl aire libre: ${h.fuera}\nEn cinta: ${h.cinta}` }; }
   km = r05(km); longKm = r05(longKm);
   const qKm = q.km ?? (W === 0 || q.title === 'Activación' || q.test ? 5 : r05(Math.max(4, km * 0.3)));
   const easyKm = r05(Math.max(4, km - longKm - qKm));
